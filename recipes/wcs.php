@@ -181,8 +181,27 @@ after('deploy:vendors', 'deploy:build-frontend');
 // in use is kept in node_in_use_dir, the rest is uninstalled. Runs after deploy:cleanup, so only for a live release
 desc('Uninstall node versions no app on the host uses');
 task('deploy:node-cleanup', function () {
+    if (!frontendBuildOnHost()) {
+        return;
+    }
+
+    $deployPath = rtrim(get('deploy_path'), '/');
+    $markerName = static fn (string $path): string => trim(str_replace('/', '_', rtrim($path, '/')), '_');
+
+    if (!get('node_cleanup')) {
+        // opted out: drop the version this app wrote with the cleanup on. Else the other apps on this host keep seeing a
+        // version this app may no longer use, clean up, and could uninstall the version it uses now
+        try {
+            run(sprintf('rm -f {{node_in_use_dir}}/%s', $markerName($deployPath)));
+        } catch (\Throwable $exception) {
+            warning(sprintf('could not drop the node version file of %s on %s: %s', $deployPath, currentHost()->getAlias(), $exception->getMessage()));
+        }
+
+        return;
+    }
+
     $used = get('node_version_used', null);
-    if (!get('node_cleanup') || !is_string($used) || !frontendBuildOnHost()) {
+    if (!is_string($used)) {
         return;
     }
 
@@ -190,8 +209,6 @@ task('deploy:node-cleanup', function () {
         if (preg_match('/^v[0-9]+\.[0-9]+\.[0-9]+$/', $used) !== 1) {
             throw new \RuntimeException(sprintf('unexpected node version "%s"', $used));
         }
-        $deployPath = rtrim(get('deploy_path'), '/');
-        $markerName = static fn (string $path): string => trim(str_replace('/', '_', rtrim($path, '/')), '_');
         run('mkdir -p {{node_in_use_dir}}');
         run(sprintf('printf "%%s\\n%%s\\n" %s %s > {{node_in_use_dir}}/%s', quote($used), quote($deployPath), $markerName($deployPath)));
 
@@ -208,7 +225,7 @@ task('deploy:node-cleanup', function () {
         foreach (array_filter(explode("\n", run(sprintf('ls -d %s/*/current 2>/dev/null || true', quote($parent))))) as $current) {
             $appPath = dirname($current);
             if (test(sprintf('[ -f %s/package.json ]', quote($current))) && !test(sprintf('[ -f {{node_in_use_dir}}/%s ]', $markerName($appPath)))) {
-                warning(sprintf('node cleanup skipped on %s: %s has no node version in {{node_in_use_dir}} yet (it is written by its next deploy)', currentHost()->getAlias(), $appPath));
+                warning(sprintf('node cleanup skipped on %s: %s has no node version in {{node_in_use_dir}} yet (it is written by its next deploy with node_cleanup on)', currentHost()->getAlias(), $appPath));
 
                 return;
             }
