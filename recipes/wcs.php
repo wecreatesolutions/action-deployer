@@ -19,6 +19,13 @@ use Deployer\Exception\RunException;
  *                                             installs exactly the lock (the tree QA tested) and fails when the lock
  *                                             and package.json differ; yarn projects set their own command
  * - frontend_build_command    (default 'npm run build')
+ * - node_cleanup              (default true)  after a successful deploy: `nvm uninstall` every node version on the host
+ *                                             that no app uses any more. Each deploy with a frontend build writes the
+ *                                             exact version it used to ~/.nvm/wcs-node-in-use/ (one file per deploy
+ *                                             path); versions in one of those files stay. Skipped (with a warning) while
+ *                                             an app next to this one (<parent of deploy_path>/<app>/current with a
+ *                                             package.json) has no such file yet, e.g. before its first deploy with this
+ *                                             image. A failure only gives a warning
  * - bin/composer              (default: the first of /usr/local/bin/composer2, /usr/bin/composer,
  *                                             /usr/local/bin/composer, `command -v composer`) run with bin/php
  * - php_fpm_service           (default from bin/php, e.g. 'php8.4-fpm') reloaded after the symlink so the opcache does
@@ -108,6 +115,8 @@ set('npm_install_command', function () {
     return test('[ -f {{release_path}}/package-lock.json ]') ? 'npm ci' : 'npm install';
 });
 set('frontend_build_command', 'npm run build');
+set('node_cleanup', true);
+set('node_in_use_dir', '~/.nvm/wcs-node-in-use');
 set('php_fpm_service', function () {
     return basename(get('bin/php')) . '-fpm';
 });
@@ -159,8 +168,61 @@ task('deploy:build-frontend', function () {
     }
 
     run("$nvm && nvm use $nodeVersion && {{frontend_build_command}}");
+
+    // the exact version (e.g. v22.23.5) for deploy:node-cleanup: '22' or the .nvmrc can name a newer one next deploy
+    set('node_version_used', trim(run("$nvm && nvm version $nodeVersion")));
 });
 after('deploy:vendors', 'deploy:build-frontend');
+
+// nvm install of a major version ('22') adds every new patch release next to the old ones: per deploy path the version
+// in use is kept in node_in_use_dir, the rest is uninstalled. Runs after deploy:cleanup, so only for a live release
+desc('Uninstall node versions no app on the host uses');
+task('deploy:node-cleanup', function () {
+    $used = get('node_version_used', null);
+    if (!get('node_cleanup') || !is_string($used) || !frontendBuildOnHost()) {
+        return;
+    }
+
+    try {
+        if (preg_match('/^v[0-9]+\.[0-9]+\.[0-9]+$/', $used) !== 1) {
+            throw new \RuntimeException(sprintf('unexpected node version "%s"', $used));
+        }
+        $deployPath = rtrim(get('deploy_path'), '/');
+        $markerName = static fn (string $path): string => trim(str_replace('/', '_', rtrim($path, '/')), '_');
+        run('mkdir -p {{node_in_use_dir}}');
+        run(sprintf('printf "%%s\\n%%s\\n" %s %s > {{node_in_use_dir}}/%s', quote($used), quote($deployPath), $markerName($deployPath)));
+
+        // a file of an app that is gone keeps its version forever: drop it
+        foreach (array_filter(explode("\n", run('ls {{node_in_use_dir}}'))) as $file) {
+            $path = trim(run(sprintf('sed -n 2p {{node_in_use_dir}}/%s', quote($file))));
+            if ($path === '' || !test(sprintf('[ -e %s/current ]', quote($path)))) {
+                run(sprintf('rm -f {{node_in_use_dir}}/%s', quote($file)));
+            }
+        }
+
+        // every app next to this one that builds a frontend must have told its version, else its version could go
+        $parent = dirname($deployPath);
+        foreach (array_filter(explode("\n", run(sprintf('ls -d %s/*/current 2>/dev/null || true', quote($parent))))) as $current) {
+            $appPath = dirname($current);
+            if (test(sprintf('[ -f %s/package.json ]', quote($current))) && !test(sprintf('[ -f {{node_in_use_dir}}/%s ]', $markerName($appPath)))) {
+                warning(sprintf('node cleanup skipped on %s: %s has no node version in {{node_in_use_dir}} yet (it is written by its next deploy)', currentHost()->getAlias(), $appPath));
+
+                return;
+            }
+        }
+
+        $keep      = array_unique(array_filter(explode("\n", run("awk 'FNR == 1' {{node_in_use_dir}}/*"))));
+        $installed = array_filter(explode("\n", run('ls ~/.nvm/versions/node 2>/dev/null || true')));
+        foreach (array_diff($installed, $keep) as $version) {
+            run(sprintf('. ~/.nvm/nvm.sh && nvm uninstall %s', quote($version)));
+            info(sprintf('node %s uninstalled (in use: %s)', $version, implode(', ', $keep)));
+        }
+    } catch (\Throwable $exception) {
+        $message = $exception instanceof RunException ? trim($exception->getErrorOutput() ?: $exception->getOutput()) : $exception->getMessage();
+        warning(sprintf('node cleanup failed on %s: %s', currentHost()->getAlias(), $message));
+    }
+});
+after('deploy:cleanup', 'deploy:node-cleanup');
 // endregion
 
 // region opcache
