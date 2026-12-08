@@ -25,7 +25,9 @@ use Deployer\Exception\RunException;
  *                                             path); versions in one of those files stay. Skipped (with a warning) while
  *                                             an app next to this one (<parent of deploy_path>/<app>/current with a
  *                                             package.json) has no such file yet, e.g. before its first deploy with this
- *                                             image. A failure only gives a warning
+ *                                             image. A failure only gives a warning. Host-wide: an app with
+ *                                             node_cleanup false (or without a frontend build by this recipe) writes no
+ *                                             file, so the cleanup stays skipped for every other app next to it
  * - bin/composer              (default: the first of /usr/local/bin/composer2, /usr/bin/composer,
  *                                             /usr/local/bin/composer, `command -v composer`) run with bin/php
  * - php_fpm_service           (default from bin/php, e.g. 'php8.4-fpm') reloaded after the symlink so the opcache does

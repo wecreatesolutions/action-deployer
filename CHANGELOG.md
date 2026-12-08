@@ -5,7 +5,8 @@
   version that no app on the host has written there; files of apps whose `current` is gone are dropped. Hosts with
   several apps (keyplan + service-engine) keep the version of each app. Skipped with a warning while an app next to this
   one (`<parent of deploy_path>/<app>/current` with a package.json) has not written its version yet, e.g. before its
-  first deploy with this image. A failure only gives a warning. Option `node_cleanup` (default true) turns it off
+  first deploy with this image. A failure only gives a warning. Option `node_cleanup` (default true) turns it off; an
+  app with it off writes no version either, so the cleanup then stays skipped for every other app on that host
 
 # v2.0.15
 * waf: new task `deploy:migrate-after` for expand/contract migrations (e.g. dropping a table the previous release still
