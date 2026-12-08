@@ -169,8 +169,9 @@ task('deploy:build-frontend', function () {
 
     run("$nvm && nvm use $nodeVersion && {{frontend_build_command}}");
 
-    // the exact version (e.g. v22.23.5) for deploy:node-cleanup: '22' or the .nvmrc can name a newer one next deploy
-    set('node_version_used', trim(run("$nvm && nvm version $nodeVersion")));
+    // the exact version (e.g. v22.23.5) for deploy:node-cleanup: '22' or the .nvmrc can name a newer one next deploy.
+    // nvm use (reads the .nvmrc without a version) in the same shell: nvm version without a version gives the default
+    set('node_version_used', trim(run("$nvm && nvm use $nodeVersion >/dev/null && nvm current")));
 });
 after('deploy:vendors', 'deploy:build-frontend');
 
@@ -214,8 +215,13 @@ task('deploy:node-cleanup', function () {
         $keep      = array_unique(array_filter(explode("\n", run("awk 'FNR == 1' {{node_in_use_dir}}/*"))));
         $installed = array_filter(explode("\n", run('ls ~/.nvm/versions/node 2>/dev/null || true')));
         foreach (array_diff($installed, $keep) as $version) {
-            run(sprintf('. ~/.nvm/nvm.sh && nvm uninstall %s', quote($version)));
-            info(sprintf('node %s uninstalled (in use: %s)', $version, implode(', ', $keep)));
+            // --no-use: sourcing nvm.sh activates the default alias, and nvm refuses to uninstall the active version
+            try {
+                run(sprintf('. ~/.nvm/nvm.sh --no-use && nvm uninstall %s', quote($version)));
+                info(sprintf('node %s uninstalled (in use: %s)', $version, implode(', ', $keep)));
+            } catch (RunException $exception) {
+                warning(sprintf('could not uninstall node %s on %s: %s', $version, currentHost()->getAlias(), trim($exception->getErrorOutput() ?: $exception->getOutput())));
+            }
         }
     } catch (\Throwable $exception) {
         $message = $exception instanceof RunException ? trim($exception->getErrorOutput() ?: $exception->getOutput()) : $exception->getMessage();
