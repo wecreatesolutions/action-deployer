@@ -1,3 +1,15 @@
+# v2.0.16
+* wcs: new task `deploy:node-cleanup` after `deploy:cleanup`: `nvm install 22` (or a major in .nvmrc) added every new
+  patch release next to the old ones (up to 14 node versions, 2.7 GB, on one server). Each deploy with a frontend build
+  now writes the exact node version it used to `~/.nvm/wcs-node-in-use/<deploy path>`, and uninstalls every installed
+  version that no app on the host has written there; files of apps whose `current` is gone are dropped. Hosts with
+  several apps (keyplan + service-engine) keep the version of each app. Skipped with a warning while an app next to this
+  one (`<parent of deploy_path>/<app>/current` with a package.json) has not written its version yet, e.g. before its
+  first deploy with this image. A failure only gives a warning. Option `node_cleanup` (default true) turns it off; an
+  app with it off (or with `frontend_build` off, e.g. a custom build task) writes no version and drops the one it
+  wrote earlier, so the cleanup then stays skipped for every other app on that host (an old file would protect a
+  version the app no longer uses and expose the one it uses now)
+
 # v2.0.15
 * waf: new task `deploy:migrate-after` for expand/contract migrations (e.g. dropping a table the previous release still
   writes to): `waf:migration:migrate --after` (waf-framework >= 7.15.0) after the symlink, the php-fpm reload and the
