@@ -181,16 +181,13 @@ after('deploy:vendors', 'deploy:build-frontend');
 // in use is kept in node_in_use_dir, the rest is uninstalled. Runs after deploy:cleanup, so only for a live release
 desc('Uninstall node versions no app on the host uses');
 task('deploy:node-cleanup', function () {
-    if (!frontendBuildOnHost()) {
-        return;
-    }
-
     $deployPath = rtrim(get('deploy_path'), '/');
     $markerName = static fn (string $path): string => trim(str_replace('/', '_', rtrim($path, '/')), '_');
 
-    if (!get('node_cleanup')) {
-        // opted out: drop the version this app wrote with the cleanup on. Else the other apps on this host keep seeing a
-        // version this app may no longer use, clean up, and could uninstall the version it uses now
+    if (!get('node_cleanup') || !frontendBuildOnHost()) {
+        // opted out, or no frontend build of this recipe here (frontend_build off, e.g. a custom build task, or a batch
+        // host): drop the version this app wrote earlier. Else the other apps on this host keep seeing a version this
+        // app may no longer use, clean up, and could uninstall the version it uses now. No file: nothing happens
         try {
             run(sprintf('rm -f {{node_in_use_dir}}/%s', $markerName($deployPath)));
         } catch (\Throwable $exception) {
@@ -225,7 +222,7 @@ task('deploy:node-cleanup', function () {
         foreach (array_filter(explode("\n", run(sprintf('ls -d %s/*/current 2>/dev/null || true', quote($parent))))) as $current) {
             $appPath = dirname($current);
             if (test(sprintf('[ -f %s/package.json ]', quote($current))) && !test(sprintf('[ -f {{node_in_use_dir}}/%s ]', $markerName($appPath)))) {
-                warning(sprintf('node cleanup skipped on %s: %s has no node version in {{node_in_use_dir}} yet (it is written by its next deploy with node_cleanup on)', currentHost()->getAlias(), $appPath));
+                warning(sprintf('node cleanup skipped on %s: %s has no node version in {{node_in_use_dir}} yet (it is written by its next deploy with node_cleanup and frontend_build on)', currentHost()->getAlias(), $appPath));
 
                 return;
             }
