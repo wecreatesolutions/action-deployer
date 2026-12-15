@@ -22,14 +22,17 @@ help: ## This help.
 
 .DEFAULT_GOAL := help
 
+# the GitHub runners are amd64: also on an arm64 machine build (and push) an amd64 image
+PLATFORM ?= linux/amd64
+
 build: ## Build the image as $(IMAGE):$(VERSION)
-	docker build -t $(IMAGE):$(VERSION) .
+	docker build --platform $(PLATFORM) -t $(IMAGE):$(VERSION) .
 
 build-nc: ## Build the image without cache
-	docker build --no-cache -t $(IMAGE):$(VERSION) .
+	docker build --platform $(PLATFORM) --no-cache -t $(IMAGE):$(VERSION) .
 
 test: ## Show the php and deployer version of the built image
-	docker run --rm $(IMAGE):$(VERSION) sh -c 'php -v | head -1; deployer --version'
+	docker run --rm --platform $(PLATFORM) $(IMAGE):$(VERSION) sh -c 'uname -m; php -v | head -1; deployer --version; echo DO_NOT_TRACK=$$DO_NOT_TRACK DO_NOT_SHOW_BANNER=$$DO_NOT_SHOW_BANNER'
 
 release: build-nc test publish-version ## Build without cache and push only the version tag (ghcr.io login needed)
 

@@ -9,6 +9,12 @@ LABEL org.opencontainers.image.source=https://github.com/wecreatesolutions/actio
 ENV DEPLOYER_VERSION=8.0.5
 ENV DEPLOYER_SHA256=0026dfa73626a8ccde06222fe5fccf03e6d4a19e765914bb87d7d2cc21f3e57d
 
+# no data to Deployer's servers: DO_NOT_TRACK skips the usage stats (deployer.org/api/stats: versions, recipe names,
+# host count, sha1 of the repository url), DO_NOT_SHOW_BANNER the text fetched from deployer.medv.io after a successful
+# run. The update check (deployer.org/check-updates/<version>, sends only the version) has no switch
+ENV DO_NOT_TRACK=true
+ENV DO_NOT_SHOW_BANNER=true
+
 # bash (shell of root, deploy.sh), ssh (deployer), curl (deploy.sh, recipes), git (deployer)
 RUN apk add --no-cache \
     bash \

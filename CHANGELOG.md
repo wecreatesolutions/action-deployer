@@ -1,3 +1,12 @@
+# v2.0.17
+* no data to Deployer's servers: `DO_NOT_TRACK=true` turns off the usage stats Deployer posts at the start of every run
+  (deployer.org/api/stats: Deployer/PHP version, recipe names, host count, sha1 of the repository url) and
+  `DO_NOT_SHOW_BANNER=true` the text it fetches from deployer.medv.io after a successful run (e.g. a Christmas message
+  in the deploy log). The update check (deployer.org/check-updates/<version>) remains: it has no switch and sends only
+  the version
+* Makefile: builds, tests and pushes a `linux/amd64` image (the platform of the GitHub runners), also on an arm64 machine
+  (`PLATFORM=…` to override)
+
 # v2.0.16
 * wcs: new task `deploy:node-cleanup` after `deploy:cleanup`: `nvm install 22` (or a major in .nvmrc) added every new
   patch release next to the old ones (up to 14 node versions, 2.7 GB, on one server). Each deploy with a frontend build
